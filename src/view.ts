@@ -1,4 +1,10 @@
-import { ButtonComponent, ItemView, type WorkspaceLeaf, setIcon } from 'obsidian';
+import {
+	ButtonComponent,
+	ItemView,
+	Menu,
+	type WorkspaceLeaf,
+	setIcon,
+} from 'obsidian';
 import { Chart } from 'chart.js';
 import type HledgerPlugin from './main';
 import {
@@ -67,6 +73,8 @@ export class HledgerView extends ItemView {
 	private incomeSearch = '';
 	private charts: Chart[] = [];
 	private refreshToken = 0;
+	/** Files behind the loaded journal: the main one first, then its includes. */
+	private journalFiles: string[] = [];
 
 	constructor(leaf: WorkspaceLeaf, plugin: HledgerPlugin) {
 		super(leaf);
@@ -117,6 +125,7 @@ export class HledgerView extends ItemView {
 		}
 
 		const { journal, missingIncludes } = result;
+		this.journalFiles = result.files;
 		if (!this.commodity || !journal.commodities.includes(this.commodity)) {
 			this.commodity = journal.commodities[0] ?? '';
 		}
@@ -415,11 +424,34 @@ export class HledgerView extends ItemView {
 				}).open();
 			});
 		new ButtonComponent(actions)
+			.setIcon('pencil')
+			.setTooltip('Edit journal as text')
+			.onClick((evt) => this.editJournal(evt));
+		new ButtonComponent(actions)
 			.setIcon('refresh-cw')
 			.setTooltip('Reload')
 			.onClick(() => {
 				void this.refresh();
 			});
+	}
+
+	/** Open the journal as text; with include files, ask which one first. */
+	private editJournal(evt: MouseEvent): void {
+		const files = this.journalFiles;
+		if (files.length <= 1) {
+			void this.plugin.editJournal(files[0]);
+			return;
+		}
+		const menu = new Menu();
+		for (const file of files) {
+			menu.addItem((item) =>
+				item
+					.setTitle(file)
+					.setIcon('scroll-text')
+					.onClick(() => void this.plugin.editJournal(file)),
+			);
+		}
+		menu.showAtMouseEvent(evt);
 	}
 
 	private renderBody(root: HTMLElement, journal: Journal): void {

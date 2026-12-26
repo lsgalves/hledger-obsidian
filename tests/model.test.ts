@@ -11,6 +11,24 @@ const SAMPLE = `2026-01-05 Salário
 `;
 
 describe('buildModel', () => {
+	it('parses a journal whose last line has no newline', () => {
+		const j = buildModel(SAMPLE.trimEnd());
+		expect(j.errors).toEqual([]);
+		expect(j.transactions).toHaveLength(2);
+	});
+
+	it('parses a journal with lines holding only blanks', () => {
+		const j = buildModel(SAMPLE.replace('\n\n', '\n    \n') + '\t \n        ');
+		expect(j.errors).toEqual([]);
+		expect(j.transactions).toHaveLength(2);
+	});
+
+	it.each(['', '\n', '  \n\n\t'])('parses an empty journal (%j)', (source) => {
+		const j = buildModel(source);
+		expect(j.errors).toEqual([]);
+		expect(j.transactions).toEqual([]);
+	});
+
 	it('parses transactions sorted by date', () => {
 		const j = buildModel(SAMPLE);
 		expect(j.errors).toEqual([]);

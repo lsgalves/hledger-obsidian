@@ -463,7 +463,7 @@
 	margin-left: auto;
 }
 
-/* Controls actions group ("+" and reload) */
+/* Controls actions group ("+", edit, and reload) */
 .hledger-actions {
 	margin-left: auto;
 	display: flex;
@@ -571,4 +571,59 @@
 	justify-content: flex-end;
 	gap: 8px;
 	margin-top: 16px;
+}
+
+/* Journal text editor */
+.workspace-leaf-content .view-content.hledger-editor-view {
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	overflow: hidden;
+}
+.hledger-editor {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+.hledger-editor .cm-editor {
+	height: 100%;
+}
+.hledger-editor .cm-editor.cm-focused {
+	outline: none;
+}
+.hledger-editor .cm-editor .cm-scroller {
+	overflow: auto;
+	color: var(--code-normal);
+	font-family: var(--font-monospace);
+	font-size: var(--font-text-size);
+	line-height: var(--line-height-normal);
+}
+.hledger-editor .cm-editor .cm-content {
+	padding-top: var(--size-4-3);
+	/* Leave room to scroll the last lines clear of the mobile navigation bar. */
+	padding-bottom: calc(var(--size-4-8) + var(--view-bottom-spacing, 0px));
+	caret-color: var(--caret-color);
+}
+.hledger-editor .cm-editor .cm-line {
+	padding-inline: var(--size-4-4);
+}
+.is-phone .hledger-editor .cm-editor .cm-line {
+	padding-inline: var(--size-4-3);
+}
+.hledger-editor .hledger-tok-comment {
+	color: var(--code-comment);
+}
+.hledger-editor .hledger-tok-atom {
+	color: var(--code-function);
+}
+.hledger-editor .hledger-tok-keyword {
+	color: var(--code-keyword);
+}
+.hledger-editor .hledger-tok-propertyName {
+	color: var(--code-property);
+}
+.hledger-editor .hledger-tok-number {
+	color: var(--code-value);
+}
+.hledger-editor .hledger-tok-operator {
+	color: var(--code-important);
 }

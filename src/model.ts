@@ -16,11 +16,24 @@ export function normalizeCommodityFormats(source: string): string {
 		.join('\n');
 }
 
+/**
+ * hledger-parser throws on things hledger accepts and hand editing produces all
+ * the time: a line holding only blanks, a last line with no newline, and a file
+ * of nothing but empty lines.
+ */
+export function normalizeBlankLines(source: string): string {
+	const s = source.replace(/^[ \t]+$/gm, '');
+	if (!/\S/.test(s)) return '';
+	return s.endsWith('\n') ? s : `${s}\n`;
+}
+
 /** Parse hledger source into a normalized, sorted domain Journal. */
 export function buildModel(source: string): Journal {
 	let result: ReturnType<typeof parseLedgerToCooked>;
 	try {
-		result = parseLedgerToCooked(normalizeCommodityFormats(source));
+		result = parseLedgerToCooked(
+			normalizeCommodityFormats(normalizeBlankLines(source)),
+		);
 	} catch (err) {
 		// The parser throws (instead of reporting) on some inputs it cannot
 		// lex; degrade to a warning instead of failing the whole dashboard.

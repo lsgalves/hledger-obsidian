@@ -9,6 +9,13 @@ import {
 } from './settings';
 import { HledgerView, VIEW_TYPE_HLEDGER } from './view';
 import { registerHledgerCodeBlock } from './codeblock';
+import {
+	JOURNAL_EXTENSIONS,
+	JournalFileView,
+	VIEW_TYPE_JOURNAL_FILE,
+} from './editor/file-view';
+import { JournalPathView, VIEW_TYPE_JOURNAL_PATH } from './editor/path-view';
+import { openJournalEditor } from './editor/open';
 import { rewriteStatus, transactionSignature } from './status';
 import type { Journal, Transaction, TxnStatus } from './types';
 
@@ -17,11 +24,17 @@ type FSWatcher = ReturnType<(typeof import('node:fs'))['watch']>;
 
 type LoadResult =
 	| { error: 'no-path' | 'missing-file' | 'mobile-external'; path?: string }
-	| { journal: Journal; missingIncludes: string[]; path: string };
+	| {
+			journal: Journal;
+			missingIncludes: string[];
+			path: string;
+			/** Every journal file read: the main one first, then its includes. */
+			files: string[];
+	  };
 
 export default class HledgerPlugin extends Plugin {
 	settings!: HledgerSettings;
-	private io!: JournalIO;
+	io!: JournalIO;
 	private externalWatchers = new Map<string, FSWatcher>();
 	private refreshTimer: number | null = null;
 
@@ -46,6 +59,32 @@ export default class HledgerPlugin extends Plugin {
 			},
 		});
 
+		this.registerView(
+			VIEW_TYPE_JOURNAL_FILE,
+			(leaf: WorkspaceLeaf) => new JournalFileView(leaf, this),
+		);
+		this.registerView(
+			VIEW_TYPE_JOURNAL_PATH,
+			(leaf: WorkspaceLeaf) => new JournalPathView(leaf, this),
+		);
+		// Makes journal files show up in the file explorer and open as text.
+		for (const extension of JOURNAL_EXTENSIONS) {
+			try {
+				this.registerExtensions([extension], VIEW_TYPE_JOURNAL_FILE);
+			} catch {
+				// Another plugin already handles this extension; the dashboard's
+				// edit button and the command below still open our editor.
+			}
+		}
+
+		this.addCommand({
+			id: 'edit-journal',
+			name: 'Edit journal file',
+			callback: () => {
+				void this.editJournal();
+			},
+		});
+
 		this.addSettingTab(new HledgerSettingTab(this.app, this));
 
 		registerHledgerCodeBlock(this);
@@ -53,10 +92,7 @@ export default class HledgerPlugin extends Plugin {
 		// Refresh open dashboards when any journal/ledger file changes.
 		this.registerEvent(
 			this.app.vault.on('modify', (file) => {
-				if (
-					file instanceof TFile &&
-					(file.extension === 'journal' || file.extension === 'ledger')
-				) {
+				if (file instanceof TFile && JOURNAL_EXTENSIONS.includes(file.extension)) {
 					this.refreshViews();
 				}
 			}),
@@ -107,7 +143,34 @@ export default class HledgerPlugin extends Plugin {
 			journal: buildModel(loaded.source),
 			missingIncludes: loaded.missingIncludes,
 			path,
+			files: loaded.files,
 		};
+	}
+
+	/** Open a journal file as text; defaults to the configured main journal. */
+	async editJournal(path: string = this.settings.journalPath): Promise<void> {
+		if (!path) {
+			new Notice('Hledger: no journal file configured.');
+			return;
+		}
+		await openJournalEditor(this, path);
+	}
+
+	/**
+	 * Write out unsaved edits in open journal editors, so that a change the plugin
+	 * makes to a journal file starts from what the user sees.
+	 */
+	private async flushEditors(): Promise<void> {
+		const { workspace } = this.app;
+		const leaves = [
+			...workspace.getLeavesOfType(VIEW_TYPE_JOURNAL_FILE),
+			...workspace.getLeavesOfType(VIEW_TYPE_JOURNAL_PATH),
+		];
+		for (const { view } of leaves) {
+			if (view instanceof JournalFileView || view instanceof JournalPathView) {
+				await view.save();
+			}
+		}
 	}
 
 	/** Append a transaction block to the configured journal file and refresh open views. */
@@ -127,6 +190,7 @@ export default class HledgerPlugin extends Plugin {
 			return;
 		}
 		try {
+			await this.flushEditors();
 			const content = await this.io.read(path);
 			const base = content.replace(/\s*$/, '');
 			const next = base.length === 0 ? entry : `${base}\n\n${entry}`;
@@ -155,6 +219,7 @@ export default class HledgerPlugin extends Plugin {
 		}
 		const signature = transactionSignature(txn);
 		try {
+			await this.flushEditors();
 			const { files } = await loadJournal(path, (p) => this.io.read(p));
 			for (const file of files) {
 				const content = await this.io.read(file);
@@ -218,14 +283,20 @@ export default class HledgerPlugin extends Plugin {
 		}, 300);
 	}
 
-	private refreshViews(): void {
-		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_HLEDGER)) {
+	/** Reload open dashboards, and by-path editors whose file changed on disk. */
+	refreshViews(): void {
+		const { workspace } = this.app;
+		for (const leaf of workspace.getLeavesOfType(VIEW_TYPE_HLEDGER)) {
 			const view = leaf.view;
 			if (view instanceof HledgerView) void view.refresh();
 		}
+		for (const leaf of workspace.getLeavesOfType(VIEW_TYPE_JOURNAL_PATH)) {
+			const view = leaf.view;
+			if (view instanceof JournalPathView) void view.syncFromDisk();
+		}
 	}
 
-	private async activateView(): Promise<void> {
+	async activateView(): Promise<void> {
 		const { workspace } = this.app;
 		const existing = workspace.getLeavesOfType(VIEW_TYPE_HLEDGER);
 		if (existing.length > 0 && existing[0]) {

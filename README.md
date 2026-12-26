@@ -22,6 +22,8 @@ from your vault and view it as a native dashboard with interactive charts.
   unmarked → pending (`!`) → cleared (`*`); the change is written back to the journal.
 - New-entry dialog with smart autocomplete (suggests the account/source/amount from a
   similar past transaction).
+- Built-in text editor for the journal, on desktop and mobile: `.journal` / `.ledger`
+  files open as plain text with hledger syntax highlighting.
 - Account classification configurable for English or Portuguese account names.
 
 ## Screenshots
@@ -47,6 +49,20 @@ from your vault and view it as a native dashboard with interactive charts.
 
 - Currency conversion is not performed; pick a commodity to view.
 - Number formats (`1,234.56`, `1.234,56`, `240,50`) are detected heuristically.
+
+## Editing the journal as text
+
+Select the pencil button on the dashboard, or run the **Edit journal file** command,
+to open the journal in a text editor tab. If the journal has `include` files, the
+button asks which one to open. `.journal` and `.ledger` files also show up in the
+file explorer and open the same way.
+
+- Changes are saved automatically and open dashboards refresh.
+- Enter after a transaction line indents the first posting; Enter on an empty
+  indented line ends the transaction. Tab inserts a posting indent.
+- On mobile, undo and redo are in the tab header.
+- A journal outside the vault can be edited too — on desktop only, like the rest of
+  the outside-the-vault support.
 
 ## Embedding reports in notes
 
