@@ -90,4 +90,29 @@ describe('loadJournal', () => {
 		const { source } = await loadJournal('a.journal', read);
 		expect(source).toBe('A\nB\n');
 	});
+
+	describe('describeLine', () => {
+		it('names only the line when the journal is a single file', async () => {
+			const read = makeReader({ 'main.journal': 'a\nb\nc' });
+			const { describeLine } = await loadJournal('main.journal', read);
+			expect(describeLine(3)).toBe('line 3');
+		});
+
+		it('maps lines back to the file they came from', async () => {
+			const read = makeReader({
+				'main.journal': 'm1\ninclude sub/a.journal\nm3\ninclude nope.journal\nm5',
+				'sub/a.journal': 'a1\ninclude b.journal\na3\n',
+				'sub/b.journal': 'b1\nb2',
+			});
+			const { source, describeLine } = await loadJournal('main.journal', read);
+			const lines = source.split('\n');
+			const where = (text: string): string => describeLine(lines.indexOf(text) + 1);
+			expect(where('m1')).toBe('main.journal line 1');
+			expect(where('a1')).toBe('sub/a.journal line 1');
+			expect(where('b2')).toBe('sub/b.journal line 2');
+			expect(where('a3')).toBe('sub/a.journal line 3');
+			expect(where('m3')).toBe('main.journal line 3');
+			expect(where('m5')).toBe('main.journal line 5');
+		});
+	});
 });

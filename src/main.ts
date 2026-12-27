@@ -140,7 +140,7 @@ export default class HledgerPlugin extends Plugin {
 		this.watchExternalFiles(loaded.files.filter(isExternalPath));
 		// buildModel never throws; parse problems surface via journal.errors.
 		return {
-			journal: buildModel(loaded.source),
+			journal: buildModel(loaded.source, loaded.describeLine),
 			missingIncludes: loaded.missingIncludes,
 			path,
 			files: loaded.files,

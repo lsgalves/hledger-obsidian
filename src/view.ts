@@ -51,6 +51,8 @@ import { buildEntry } from './entry';
 
 export const VIEW_TYPE_HLEDGER = 'hledger-dashboard';
 
+const MAX_WARNINGS = 10;
+
 const PERIODS: { key: PeriodKey; label: string }[] = [
 	{ key: 'month', label: 'Month' },
 	{ key: '12months', label: '12 months' },
@@ -337,7 +339,11 @@ export class HledgerView extends ItemView {
 		const list = box.createEl('ul');
 		for (const m of missing)
 			list.createEl('li', { text: `Missing include: ${m}` });
-		for (const e of errors.slice(0, 10)) list.createEl('li', { text: e });
+		for (const e of errors.slice(0, MAX_WARNINGS)) list.createEl('li', { text: e });
+		if (errors.length > MAX_WARNINGS)
+			list.createEl('li', {
+				text: `…and ${errors.length - MAX_WARNINGS} more`,
+			});
 	}
 
 	private renderPeriodControls(bar: HTMLElement): void {

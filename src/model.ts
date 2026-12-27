@@ -1,59 +1,60 @@
-import { parseLedgerToCooked } from 'hledger-parser';
+import { parseLedgerToCooked, type Cooked } from 'hledger-parser';
 import { parseAmount } from './amount';
+import { splitTransactions } from './chunks';
 import type { Journal, Posting, Transaction } from './types';
 
-// hledger-parser cannot lex a number-first format sample with an unquoted
-// commodity ("commodity 1,000.00 EGP") in commodity/D/format lines, even
-// though hledger accepts it. The equivalent symbol-first form parses fine,
-// and this plugin never consumes the sample itself, so swap the order.
-const NUMBER_FIRST_FORMAT_RE =
-	/^(commodity[ \t]+|D[ \t]+|[ \t]+format[ \t]+)([-+]?\d[\d,.]*)[ \t]+([^\s\d.,;+@"-]+)([ \t]*(?:;.*)?)$/;
+/** Describes where a line of the (include-inlined) source came from. */
+export type DescribeLine = (line: number) => string;
 
-export function normalizeCommodityFormats(source: string): string {
-	return source
-		.split('\n')
-		.map((line) => line.replace(NUMBER_FIRST_FORMAT_RE, '$1$3 $2$4'))
-		.join('\n');
+const MAX_QUOTED = 60;
+
+function quote(text: string): string {
+	return text.length > MAX_QUOTED ? `${text.slice(0, MAX_QUOTED)}…` : text;
+}
+
+/** Parse one transaction, or return null when the parser cannot read it. */
+function parseChunk(text: string): Cooked.Transaction | null {
+	try {
+		const result = parseLedgerToCooked(text);
+		if (result.lexErrors.length > 0 || result.parseErrors.length > 0) return null;
+		const txns = result.cookedJournal.transactions;
+		return txns.length === 1 ? (txns[0] ?? null) : null;
+	} catch {
+		// The parser throws (instead of reporting) on some inputs.
+		return null;
+	}
 }
 
 /**
- * hledger-parser throws on things hledger accepts and hand editing produces all
- * the time: a line holding only blanks, a last line with no newline, and a file
- * of nothing but empty lines.
+ * Parse hledger source into a normalized, sorted domain Journal. Never throws:
+ * a transaction the parser cannot read is skipped and reported in `errors`.
  */
-export function normalizeBlankLines(source: string): string {
-	const s = source.replace(/^[ \t]+$/gm, '');
-	if (!/\S/.test(s)) return '';
-	return s.endsWith('\n') ? s : `${s}\n`;
-}
-
-/** Parse hledger source into a normalized, sorted domain Journal. */
-export function buildModel(source: string): Journal {
-	let result: ReturnType<typeof parseLedgerToCooked>;
-	try {
-		result = parseLedgerToCooked(
-			normalizeCommodityFormats(normalizeBlankLines(source)),
-		);
-	} catch (err) {
-		// The parser throws (instead of reporting) on some inputs it cannot
-		// lex; degrade to a warning instead of failing the whole dashboard.
-		return {
-			transactions: [],
-			commodities: [],
-			accounts: [],
-			errors: [`journal could not be parsed: ${String(err)}`],
-		};
+export function buildModel(
+	source: string,
+	describeLine: DescribeLine = (line) => `line ${line}`,
+): Journal {
+	const { chunks, unknown } = splitTransactions(source);
+	const errors: { line: number; message: string }[] = unknown.map((u) => ({
+		line: u.line,
+		message: `Ignored an unrecognized line at ${describeLine(u.line)}: ${quote(u.text)}`,
+	}));
+	const parsed: Cooked.Transaction[] = [];
+	for (const chunk of chunks) {
+		const txn = parseChunk(chunk.text);
+		if (txn) parsed.push(txn);
+		else
+			errors.push({
+				line: chunk.line,
+				message: `Skipped a transaction that could not be parsed at ${describeLine(chunk.line)}: ${quote(chunk.header)}`,
+			});
 	}
-	const errors: string[] = [
-		...result.lexErrors.map((e) => e.message),
-		...result.parseErrors.map((e) => e.message),
-	];
+	errors.sort((a, b) => a.line - b.line);
 
 	const transactions: Transaction[] = [];
 	const commodities = new Set<string>();
 	const accounts = new Set<string>();
 
-	for (const txn of result.cookedJournal.transactions) {
+	for (const txn of parsed) {
 		const date = new Date(txn.date.year, txn.date.month - 1, txn.date.day);
 		const description =
 			typeof txn.description === 'string'
@@ -111,6 +112,6 @@ export function buildModel(source: string): Journal {
 		transactions,
 		commodities: [...commodities].sort(),
 		accounts: [...accounts].sort(),
-		errors,
+		errors: errors.map((e) => e.message),
 	};
 }

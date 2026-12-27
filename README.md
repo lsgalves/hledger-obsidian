@@ -49,6 +49,11 @@ from your vault and view it as a native dashboard with interactive charts.
 
 - Currency conversion is not performed; pick a commodity to view.
 - Number formats (`1,234.56`, `1.234,56`, `240,50`) are detected heuristically.
+- Only transactions are read. Directives (`commodity`, `account`, `P`, `alias`,
+  `apply account`, `decimal-mark`, …) and periodic or auto posting rules are skipped,
+  so aliases and account prefixes are not applied. `Y` / `year` is honored.
+- A transaction that cannot be parsed is skipped and listed in a warning with its file
+  and line; the rest of the journal still loads.
 
 ## Editing the journal as text
 
